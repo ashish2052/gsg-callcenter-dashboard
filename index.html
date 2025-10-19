@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>GSG — Call Center → Sales (v3.7 — Final Stable)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0b1321;--panel:#111a2e;--panel2:#0d1629;--ink:#e7eefc;--muted:#9fb2d7;--brand:#4cc9f0;--brand2:#4895ef;--ok:#16a34a;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#070c18 0%,#0b1321 100%);color:var(--ink);font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1220px;margin:0 auto;padding:22px}
+header{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:10px}
+h1{margin:0;font-size:26px} .sub{color:var(--muted);font-size:12px}
+.card{background:linear-gradient(180deg,#111a2e 0%,#0d1629 100%);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:14px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.kpi{padding:14px 16px;border-radius:14px;background:#0e1933;border:1px solid rgba(255,255,255,.06)}
+.kpi h3{margin:0 0 6px;font-size:12px;color:var(--muted)} .big{font-size:26px;font-weight:800}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.small{font-size:12px;color:var(--muted)}
+.pill{padding:3px 8px;border-radius:999px;font-weight:700;font-size:12px}
+.p-ok{background:#062d1b;color:#86ffc3}.p-warn{background:#2b2206;color:#ffe08b}.p-bad{background:#3a0f10;color:#ff9b9b}
+.tabs{display:flex;gap:8px;margin-top:12px}
+.tab-btn{padding:8px 12px;border-radius:10px;background:#0e1933;border:1px solid rgba(255,255,255,.08);cursor:pointer}
+.tab-btn.active{background:linear-gradient(90deg,var(--brand) 0%,var(--brand2) 100%);color:#061324;font-weight:800}
+.tab{display:none;margin-top:12px} .tab.active{display:block}
+.list{display:grid;grid-template-columns:1fr;gap:8px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid rgba(255,255,255,.06);border-radius:10px;background:#0e1933}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{padding:8px 10px;border-radius:10px;background:#0e1933;border:1px solid rgba(255,255,255,.08);cursor:pointer}
+.btn.active{background:linear-gradient(90deg,var(--brand) 0%,var(--brand2) 100%);color:#061324;font-weight:800}
+.select{background:#0e1933;color:var(--ink);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px}
+.table{overflow:auto;border-radius:12px;border:1px solid rgba(255,255,255,.08);margin-top:10px}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid rgba(255,255,255,.06);white-space:nowrap;font-size:14px}
+thead th{position:sticky;top:0;background:#0e1933;color:#cfe3ff;font-size:12px}
+.story{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:14px}
+.story .chip{display:flex;gap:6px;align-items:center;padding:6px 10px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:#0e1933}
+canvas{background:#0e1933;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:8px}
+@media(max-width:1020px){.grid-2{grid-template-columns:1fr}.grid-3{grid-template-columns:1fr}.kpis{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Global Select Group — Call Center → Sales (v3.7)</h1>
+      <div class="sub">Upload workbook: Anupa / Sophia / Alisha Daily calls + AU/NP sheets</div>
+    </div>
+    <div class="card" style="display:flex;gap:10px;align-items:center">
+      <div class="sub">Today</div><div id="today" style="font-weight:800"></div>
+    </div>
+  </header>
+
+  <div class="card controls">
+    <label><b>Workbook</b> <input id="file" type="file" accept=".xlsx,.xls"></label>
+    <button id="loadBtn" class="btn">Load</button>
+    <span class="sub">Date filter:</span>
+    <div id="dateBtns" class="controls">
+      <button class="btn" data-range="all">All time</button>
+      <button class="btn" data-range="90">Last 90d</button>
+      <button class="btn" data-range="60">Last 60d</button>
+      <button class="btn" data-range="30">Last 30d</button>
+      <button class="btn" data-range="7">Last 7d</button>
+      <button class="btn" data-range="yesterday">Yesterday</button>
+    </div>
+    <span class="sub" id="activeRange">Range: All time</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="summary">Summary</button>
+    <button class="tab-btn" data-tab="overview">Overview</button>
+    <button class="tab-btn" data-tab="transfers">Transfers</button>
+    <button class="tab-btn" data-tab="agent">Agent</button>
+    <button class="tab-btn" data-tab="followups">Follow-ups</button>
+  </div>
+
+  <!-- SUMMARY -->
+  <section id="summary" class="tab active">
+    <div class="card">
+      <div id="s_story" class="story" style="margin-bottom:8px"></div>
+      <h3 style="margin:0" id="s_title">Performance Summary</h3>
+      <div class="table" style="margin-top:10px">
+        <table id="s_table"><thead></thead><tbody></tbody></table>
+      </div>
+      <div style="margin-top:12px">
+        <h3 style="margin:0 0 8px">All Agents — Comparison</h3>
+        <canvas id="s_chart" height="180"></canvas>
+      </div>
+      <div class="small" style="margin-top:8px;opacity:.85">Averages are computed over <b>active days</b> in the selected range (days with at least one valid entry). Targets: <b>60 calls/day</b>, <b>5–7 transfers/day</b>.</div>
+    </div>
+  </section>
+
+  <!-- OVERVIEW -->
+  <section id="overview" class="tab">
+    <div class="kpis" id="totals"></div>
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin:0">Days vs Targets (Calls) — Per Agent</h3>
+      <div class="grid-3" id="daysCards" style="margin-top:8px"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin:0">Latest Active Day — Calls per Agent</h3>
+      <div class="grid-3" id="latestDay" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- TRANSFERS -->
+  <section id="transfers" class="tab">
+    <div class="kpis" id="t_kpis"></div>
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin:0" id="t_title">Summary</h3>
+      <div class="table">
+        <table id="t_table"><thead></thead><tbody></tbody></table>
+      </div>
+      <div class="small" id="t_note" style="margin-top:6px;opacity:.85"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <details open>
+        <summary>Details by Agent (daily in range)</summary>
+        <div class="grid-3" id="t_lists" style="margin-top:8px"></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- AGENT DRILLDOWN -->
+  <section id="agent" class="tab">
+    <div class="controls">
+      <label>Agent:
+        <select id="agentSel" class="select">
+          <option>Anupa</option>
+          <option>Sophia</option>
+          <option>Alisha</option>
+        </select>
+      </label>
+      <span class="sub">Metrics respect the global date filter.</span>
+    </div>
+    <div class="kpis" id="a_kpis"></div>
+    <div class="grid-2" style="margin-top:12px">
+      <div class="card">
+        <h3 style="margin:0">Daily Calls vs Target</h3>
+        <canvas id="a_calls" height="200"></canvas>
+      </div>
+      <div class="card">
+        <h3 style="margin:0">Daily Transfers to Sales (Band 5–7)</h3>
+        <canvas id="a_trans" height="200"></canvas>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin:0">Lead Quality Mix (in range)</h3>
+      <div class="table" style="margin-top:8px">
+        <table id="a_status"><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3 style="margin:0">Daily Counts (in range)</h3>
+      <div id="a_daily" class="list" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- FOLLOW-UPS -->
+  <section id="followups" class="tab">
+    <div class="card">
+      <div class="controls">
+        <label>Staff:
+          <select id="fu_staff" class="select">
+            <option value="All">All</option>
+            <option value="Anupa">Anupa</option>
+            <option value="Sophia">Sophia</option>
+            <option value="Alisha">Alisha</option>
+          </select>
+        </label>
+        <label>Window:
+          <select id="fu_window" class="select">
+            <option value="thisweek">Due This Week (last touch 27–35 days ago)</option>
+            <option value="28">Exactly 4 weeks ago (±1d)</option>
+            <option value="35">Exactly 5 weeks ago (±1d)</option>
+          </select>
+        </label>
+        <button id="fu_refresh" class="btn">Refresh</button>
+      </div>
+      <div class="small" style="margin-top:6px">We look for rows tagged <b>Cold</b> and a valid <b>Agentics Link</b>. Staff is detected from “Assigned by” or the sheet name.</div>
+
+      <div class="table" style="margin-top:10px">
+        <table id="fu_table">
+          <thead><tr><th>Sn.</th><th>Last follow up date</th><th>Agentics link</th><th>Status</th><th>Staff</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="copyRow" style="display:flex;gap:10px;align-items:center;margin:8px 0">
+        <button id="fu_copy" class="btn">Copy Email for Selected Staff</button>
+        <span class="small">Weekly reminder text, ready to paste.</span>
+      </div>
+      <textarea id="fu_email" style="width:100%;min-height:180px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:#0e1933;color:#0ff;padding:12px;font:inherit" placeholder="Email will appear here after you click Copy Email..."></textarea>
+    </div>
+  </section>
+</div>
+
+<script>
+document.getElementById('today').textContent=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+const TARGET_CALLS=60; const T_MIN=5, T_MAX=7;
+const fmt=new Intl.NumberFormat('en-IN'); const num=n=>isFinite(n)?fmt.format(Math.round(n)):'—';
+function lc(s){return (s||'').toString().trim().toLowerCase();}
+function pick(row, names){ const arr=Array.isArray(names)?names:[names]; for(const n of arr){const k=Object.keys(row).find(h=>lc(h)===lc(n)); if(k) return row[k];} return null; }
+function toDate(v){ if(v instanceof Date) return v; if(typeof v==='number' && isFinite(v)){ const epoch=new Date(Date.UTC(1899,11,30)); return new Date(epoch.getTime()+v*86400000); } const s=String(v||'').trim(); if(!s) return new Date(NaN); const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(iso) return new Date(+iso[1],+iso[2]-1,+iso[3]); const m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); if(m){ let d1=+m[1],d2=+m[2],y=+m[3]; if(y<100) y=2000+y; const dayFirst = d1>12; const d = dayFirst? d1:d2; const mo=(dayFirst? d2:d1)-1; return new Date(y,mo,d);} const t=new Date(s); if(!isNaN(t)) return t; return new Date(NaN); }
+function isValidDate(d){ return d instanceof Date && !isNaN(d.getTime()); }
+function ymd(d){ return isValidDate(d) ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` : ''; }
+function pillForCalls(v){ if(v>=TARGET_CALLS) return '<span class="pill p-ok">On target</span>'; if(v>=TARGET_CALLS*0.9) return '<span class="pill p-warn">Within 10%</span>'; return '<span class="pill p-bad">Below</span>'; }
+function pillForTransfers(v){ if(v<T_MIN) return '<span class="pill p-bad">Below</span>'; if(v>T_MAX) return '<span class="pill p-warn">Above band</span>'; return '<span class="pill p-ok">On band</span>'; }
+async function readWB(file){ const buf=await file.arrayBuffer(); const wb=XLSX.read(new Uint8Array(buf),{type:'array'}); const out={}; for(const n of wb.SheetNames){ out[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{defval:null,raw:true}); } return out; }
+document.querySelectorAll('.tab-btn').forEach(b=>{ b.addEventListener('click',()=>{ document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active')); document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); b.classList.add('active'); document.getElementById(b.dataset.tab).classList.add('active'); }); });
+
+let _wb=null; let RANGE='all'; let _sumChart=null; let _aChartCalls=null; let _aChartTrans=null;
+function setActiveRangeText(days){ const t = days==='all'?'All time': (days==='yesterday'?'Yesterday only': `Last ${days} days`); document.getElementById('activeRange').textContent='Range: '+t; }
+document.getElementById('dateBtns').addEventListener('click', (e)=>{ if(e.target.classList.contains('btn')){ document.querySelectorAll('#dateBtns .btn').forEach(x=>x.classList.remove('active')); e.target.classList.add('active'); RANGE = e.target.dataset.range; setActiveRangeText(RANGE); if(_wb) build(); } });
+
+function inRange(d, today){ if(!isValidDate(d) || d>today) return false; if(RANGE==='all') return true; if(RANGE==='yesterday'){ const y=new Date(today); y.setDate(today.getDate()-1); return ymd(d)===ymd(y); } const n=Number(RANGE); const start=new Date(today); start.setDate(today.getDate()-n+1); return d>=start && d<=today; }
+function hasLink(row){ const link = pick(row,['Agentics Link','Agentic Link','Agentics','Link','AgenticsLink','Agentics  Link']); const s=(link==null?'':String(link)).trim(); if(!s||s==='-'||s==='—') return false; return true; }
+
+function build(){
+  const today=new Date();
+  const sheets={'Anupa': _wb['Anupa Daily calls']||[],'Sophia': _wb['Sophia Daily calls']||[],'Alisha': _wb['Alisha Daily calls']||[]};
+  const sa=_wb['Client Assigned AU']||[]; const sn=_wb['Client Assigned NP']||[];
+
+  // Calls per agent per day
+  const dayCalls = {Anupa:{},Sophia:{},Alisha:{}};
+  Object.keys(sheets).forEach(a=>{
+    (sheets[a]||[]).forEach(r=>{
+      if(!hasLink(r)) return;
+      const d=toDate(pick(r,['Date'])); if(!inRange(d,today)) return;
+      const k=ymd(d); dayCalls[a][k]=(dayCalls[a][k]||0)+1;
+    });
+  });
+
+  // Transfers mapped from AU/NP
+  function normalizeStaff(s){ const t=String(s||''); if(/anupa/i.test(t)) return 'Anupa'; if(/soph/i.test(t)) return 'Sophia'; if(/alisha/i.test(t)) return 'Alisha'; return null; }
+  function mapAssignRows(rows){ return (rows||[]).map(r=>({ by:pick(r,['Assigned by','Assigned By','Assigned_by','Agent','Counselor'])||'', date:toDate(pick(r,['Assigned Date','Date','Lead date','Created Date','created_at'])) })); }
+  const rowsAll=[...mapAssignRows(sa),...mapAssignRows(sn)];
+  const t_totalAll={Anupa:0,Sophia:0,Alisha:0}; rowsAll.forEach(x=>{ const who=normalizeStaff(x.by); if(who) t_totalAll[who]++; });
+  const t_byAgentDay   = {Anupa:{},Sophia:{},Alisha:{}};
+  rowsAll.forEach(x=>{ const who=normalizeStaff(x.by); if(!who) return; if(!inRange(x.date,new Date())) return; const k=ymd(x.date); if(!k) return; t_byAgentDay[who][k]=(t_byAgentDay[who][k]||0)+1; });
+  const t_totalRange={Anupa:0,Sophia:0,Alisha:0}; Object.keys(t_byAgentDay).forEach(a=>{ t_totalRange[a]=Object.values(t_byAgentDay[a]).reduce((s,v)=>s+v,0); });
+
+  /* ===== SUMMARY (story + table + chart) ===== */
+  const rangeLabel = (RANGE==='all')?'All time': (RANGE==='yesterday'?'Yesterday': `Last ${RANGE} days`);
+  const totCalls = ['Anupa','Sophia','Alisha'].reduce((s,a)=> s + Object.values(dayCalls[a]||{}).reduce((x,y)=>x+y,0), 0);
+  const totTrans = (RANGE==='all') ? Object.values(t_totalAll).reduce((s,v)=>s+v,0) : Object.values(t_totalRange).reduce((s,v)=>s+v,0);
+  function callsOf(a){ return Object.values(dayCalls[a]||{}).reduce((s,v)=>s+v,0); }
+  function transOf(a){ return (RANGE==='all') ? (t_totalAll[a]||0) : (t_totalRange[a]||0); }
+  const agents=['Anupa','Sophia','Alisha'].sort((a,b)=> transOf(b)-transOf(a) || callsOf(b)-callsOf(a));
+  const best=agents[0]; const worst=agents[agents.length-1];
+  function bandStatusChip(){
+    const allDays = agents.map(a=>Object.keys(t_byAgentDay[a]||{}).length).reduce((s,v)=>s+v,0);
+    const avg = allDays ? (Object.values(t_totalRange).reduce((s,v)=>s+v,0)/allDays) : 0;
+    if(avg<T_MIN) return '<span class="chip">🔁 Band: <span class="pill p-bad">below</span></span>';
+    if(avg>T_MAX) return '<span class="chip">🔁 Band: <span class="pill p-warn">above</span></span>';
+    return '<span class="chip">🔁 Band: <span class="pill p-ok">on</span></span>';
+  }
+  document.getElementById('s_story').innerHTML = `
+    <span class="chip">📅 ${rangeLabel}</span>
+    <span class="chip">📞 Total Calls: <b>${num(totCalls)}</b></span>
+    <span class="chip">🔁 Transfers: <b>${num(totTrans)}</b></span>
+    ${bandStatusChip()}
+    <span class="chip">👑 Best: <b>${best}</b> — ${num(callsOf(best))} 📞, ${num(transOf(best))} 🔁</span>
+    <span class="chip">⚠️ Needs support: <b>${worst}</b> — ${num(callsOf(worst))} 📞, ${num(transOf(worst))} 🔁</span>
+  `;
+  document.getElementById('s_title').textContent = `Performance Summary — ${rangeLabel}`;
+  const tHead = `<tr><th>👤 Agent</th><th>📞 Avg Calls / day</th><th>🔁 Avg Transfers / day</th><th>🎯 Conversion</th><th>📈 Call Status</th><th>🏷️ Transfer Status</th><th>✅ Verdict</th></tr>`;
+  function statusCall(avg){ return avg>=TARGET_CALLS?'<span class="pill p-ok">On target</span>': (avg>=TARGET_CALLS*0.9?'<span class="pill p-warn">Within 10%</span>':'<span class="pill p-bad">Below</span>'); }
+  function statusTrans(avg){ return avg<T_MIN?'<span class="pill p-bad">Below</span>': (avg>T_MAX?'<span class="pill p-warn">Above</span>':'<span class="pill p-ok">On band</span>'); }
+  const sRows = ['Anupa','Sophia','Alisha'].map(a=>{
+    const cDays = Object.keys(dayCalls[a]||{}).length || 1;
+    const cTot  = Object.values(dayCalls[a]||{}).reduce((s,v)=>s+v,0);
+    const cAvg = cDays? (cTot/cDays) : 0;
+    const tDays = Object.keys(t_byAgentDay[a]||{}).length || 1;
+    const tTot  = (RANGE==='all') ? (t_totalAll[a]||0) : Object.values(t_byAgentDay[a]||{}).reduce((s,v)=>s+v,0);
+    const tAvg = (Object.keys(t_byAgentDay[a]||{}).length? tTot/tDays : 0);
+    const conv = cTot? (tTot/cTot*100).toFixed(1)+'%' : '0.0%';
+    const v = (cAvg>=TARGET_CALLS && tAvg>=T_MIN && tAvg<=T_MAX) ? '<span class="pill p-ok">Good</span>' : ((cAvg>=TARGET_CALLS*0.9 && tAvg>=T_MIN) ? '<span class="pill p-warn">Close</span>' : '<span class="pill p-bad">Needs work</span>');
+    return `<tr><td>👤 ${a}</td><td>📞 ${cAvg.toFixed(1)}</td><td>🔁 ${tAvg.toFixed(1)}</td><td>🎯 ${conv}</td><td>${statusCall(cAvg)}</td><td>${statusTrans(tAvg)}</td><td>${v}</td></tr>`;
+  }).join('');
+  document.querySelector('#s_table thead').innerHTML = tHead;
+  document.querySelector('#s_table tbody').innerHTML = sRows;
+
+  // Summary chart: Calls vs Transfers
+  const labels = ['Anupa','Sophia','Alisha'];
+  const cVals = labels.map(a=> Object.values(dayCalls[a]||{}).reduce((s,v)=>s+v,0));
+  const tVals = labels.map(a=> (RANGE==='all' ? (t_totalAll[a]||0) : (t_totalRange[a]||0)));
+  if(_sumChart){ _sumChart.destroy(); }
+  _sumChart = new Chart(document.getElementById('s_chart'),{
+    type:'bar',
+    data:{labels, datasets:[
+      {label:'Calls', data:cVals, backgroundColor:'#4cc9f0', borderRadius:8},
+      {label:'Transfers', data:tVals, backgroundColor:'#7df3da', borderRadius:8}
+    ]},
+    options:{plugins:{legend:{position:'bottom'}}, scales:{y:{beginAtZero:true}}}
+  });
+
+  /* ===== OVERVIEW QUICK KPIs ===== */
+  const totalsEl=document.getElementById('totals');
+  totalsEl.innerHTML = Object.keys(dayCalls).map(agent=>{
+    const days = Object.keys(dayCalls[agent]); const totalCalls = days.reduce((s,k)=>s+(dayCalls[agent][k]||0),0);
+    const activeDays = days.length || 1; const avg = totalCalls / activeDays;
+    return `<div class="kpi"><h3>${agent}</h3><div class="big">${num(totalCalls)}</div><div class="small">Avg/active day: <b>${isFinite(avg)?avg.toFixed(1):'0.0'}</b> (${num(activeDays)} days)</div></div>`;
+  }).join('');
+
+  const daysEl=document.getElementById('daysCards');
+  daysEl.innerHTML = Object.keys(dayCalls).map(agent=>{
+    const days=Object.keys(dayCalls[agent]); let target=0, near=0, below=0;
+    days.forEach(k=>{ const v=dayCalls[agent][k]; if(v>=TARGET_CALLS) target++; else if(v>=TARGET_CALLS*0.9) near++; else below++; });
+    return `<div class="kpi"><h3>${agent}</h3><div class="small">${days.length||0} active days in range</div><div style="margin-top:6px"><div>✅ ≥ Target: <b>${num(target)}</b></div><div>🟡 within 10%: <b>${num(near)}</b></div><div>🔴 below 90%: <b>${num(below)}</b></div></div></div>`;
+  }).join('');
+
+  const latestEl=document.getElementById('latestDay');
+  latestEl.innerHTML = Object.keys(dayCalls).map(agent=>{
+    const keys = Object.keys(dayCalls[agent]).sort((a,b)=>a<b?1:-1); const k = keys[0]; const c = k ? dayCalls[agent][k] : 0;
+    return `<div class="kpi"><h3>${agent}</h3><div class="big">${num(c)}</div><div class="small">${k?`Latest day (${k})`:'No activity'} ${k? (c>=TARGET_CALLS?'<span class="pill p-ok">On target</span>': (c>=TARGET_CALLS*0.9?'<span class="pill p-warn">Within 10%</span>':'<span class="pill p-bad">Below</span>')):''}</div></div>`;
+  }).join('');
+
+  /* ===== TRANSFERS TAB ===== */
+  const useAll = (RANGE==='all'); const tKPIEl=document.getElementById('t_kpis');
+  tKPIEl.innerHTML = ['Anupa','Sophia','Alisha'].map(a=>{
+    const total = useAll ? (t_totalAll[a]||0) : (t_totalRange[a]||0);
+    const activeDays = Math.max(1, Object.keys(t_byAgentDay[a]).length);
+    const avg = (Object.keys(t_byAgentDay[a]).length? total/activeDays : 0);
+    return `<div class="kpi"><h3>${a} — Transfers</h3><div class="big">${num(total)}</div><div class="small">Avg/active day: <b>${isFinite(avg)?avg.toFixed(1):'0.0'}</b></div></div>`;
+  }).join('');
+
+  const theadT = `<tr><th>Agent</th><th>Calls</th><th>Transfers</th><th>Conversion</th><th>Status</th></tr>`;
+  const tbodyT = ['Anupa','Sophia','Alisha'].map(a=>{
+    const calls = Object.values(dayCalls[a]||{}).reduce((s,v)=>s+v,0);
+    const trans = useAll ? (t_totalAll[a]||0) : (t_totalRange[a]||0);
+    const conv = calls? (trans/calls*100).toFixed(1)+'%' : '0.0%';
+    const activeDays = Math.max(1, Object.keys(t_byAgentDay[a]).length);
+    const avgT = (Object.keys(t_byAgentDay[a]).length? trans/activeDays : 0);
+    const status = avgT<T_MIN?'<span class="pill p-bad">Below</span>': (avgT>T_MAX?'<span class="pill p-warn">Above band</span>':'<span class="pill p-ok">On band</span>');
+    return `<tr><td>${a}</td><td>${num(calls)}</td><td>${num(trans)}</td><td>${conv}</td><td>${status}</td></tr>`;
+  }).join('');
+  document.querySelector('#t_table thead').innerHTML = theadT; document.querySelector('#t_table tbody').innerHTML = tbodyT;
+  document.getElementById('t_note').textContent = useAll ? 'Transfers total includes rows without dates (to match raw counts).' : 'Transfers total is filtered to the selected date range.';
+
+  const tListsEl=document.getElementById('t_lists');
+  tListsEl.innerHTML = ['Anupa','Sophia','Alisha'].map(a=>{
+    const entries = Object.entries(t_byAgentDay[a]||{}).sort((x,y)=> x[0]<y[0]?1:-1).map(([k,v])=>`<div class="item"><span>${k}</span><span><b>${num(v)}</b> ${v<T_MIN?'<span class="pill p-bad">Below</span>': (v>T_MAX?'<span class="pill p-warn">Above band</span>':'<span class="pill p-ok">On band</span>')}</span></div>`).join('') || '<div class="small">No transfers in range (or rows lack dates).</div>';
+    return `<div class="card"><h3 style="margin:0">${a}</h3><div class="list" style="margin-top:8px">${entries}</div></div>`;
+  }).join('');
+
+  /* ===== AGENT TAB (KPIs + charts + status + daily list) ===== */
+  function statusCount(rows){
+    const m={Hot:0, Warm:0, Cold:0, Lost:0};
+    rows.forEach(r=>{
+      if(!hasLink(r)) return;
+      const d=toDate(pick(r,['Date'])); if(!inRange(d,today)) return;
+      const rate=(pick(r,['Rate','Status','Stage','Rating'])||'').toString().trim();
+      const key = (/hot/i.test(rate)?'Hot' : /warm/i.test(rate)?'Warm' : /lost/i.test(rate)?'Lost' : /cold/i.test(rate)?'Cold' : null);
+      if(key) m[key]++;
+    });
+    return m;
+  }
+  function agentBuild(agent){
+    const callsDaysMap = dayCalls[agent]||{};
+    const callsTotal = Object.values(callsDaysMap).reduce((s,v)=>s+v,0);
+    const callsDays = Object.keys(callsDaysMap).length || 1;
+    const callsAvg = callsDays? (callsTotal / callsDays) : 0;
+
+    const transDaysMap = t_byAgentDay[agent]||{};
+    const transTotal = Object.values(transDaysMap).reduce((s,v)=>s+v,0);
+    const transDays = Object.keys(transDaysMap).length || 1;
+    const transAvg = transDays? (transTotal / transDays) : 0;
+
+    const conv = callsTotal? transTotal/callsTotal : 0;
+    document.getElementById('a_kpis').innerHTML = `
+      <div class="kpi"><h3>${agent} — Calls</h3><div class="big">${num(callsTotal)}</div><div class="small">Avg/day: <b>${callsAvg.toFixed(1)}</b> ${pillForCalls(callsAvg)}</div></div>
+      <div class="kpi"><h3>${agent} — Transfers</h3><div class="big">${num(transTotal)}</div><div class="small">Avg/day: <b>${transAvg.toFixed(1)}</b> ${pillForTransfers(transAvg)}</div></div>
+      <div class="kpi"><h3>${agent} — Conversion</h3><div class="big">${(conv*100).toFixed(1)}%</div></div>
+    `;
+
+    // Agent charts
+    const sortedDays = Object.keys({...callsDaysMap, ...transDaysMap}).sort();
+    const labels = sortedDays;
+    const callsSeries = labels.map(k=> callsDaysMap[k]||0);
+    const targetSeries = labels.map(()=>TARGET_CALLS);
+    const tSeries = labels.map(k=> transDaysMap[k]||0);
+    const tMinSeries = labels.map(()=>T_MIN);
+    const tMaxSeries = labels.map(()=>T_MAX);
+
+    if(_aChartCalls) _aChartCalls.destroy();
+    if(_aChartTrans) _aChartTrans.destroy();
+    _aChartCalls = new Chart(document.getElementById('a_calls'),{
+      data:{labels, datasets:[
+        {type:'bar', label:'Calls', data:callsSeries, backgroundColor:'#4cc9f0', borderRadius:8},
+        {type:'line', label:'Target Calls', data:targetSeries, borderColor:'#7df3da', borderDash:[6,6], fill:false, tension:.2}
+      ]},
+      options:{plugins:{legend:{position:'bottom'}}, scales:{y:{beginAtZero:true}}}
+    });
+    _aChartTrans = new Chart(document.getElementById('a_trans'),{
+      data:{labels, datasets:[
+        {type:'bar', label:'Transfers to Sales', data:tSeries, backgroundColor:'#7df3da', borderRadius:8},
+        {type:'line', label:'Target Min', data:tMinSeries, borderColor:'#22c55e', borderDash:[6,6], fill:false, tension:.2},
+        {type:'line', label:'Target Max', data:tMaxSeries, borderColor:'#f59e0b', borderDash:[6,6], fill:false, tension:.2}
+      ]},
+      options:{plugins:{legend:{position:'bottom'}}, scales:{y:{beginAtZero:true}}}
+    });
+
+    const mix = statusCount(sheets[agent]||[]);
+    const mixRows = ['Hot','Warm','Cold','Lost'].map(k=>`<tr><td>${k}</td><td>${num(mix[k]||0)}</td></tr>`).join('');
+    document.querySelector('#a_status tbody').innerHTML = mixRows;
+    const dayCounts={}; Object.keys(callsDaysMap).forEach(k=>{ dayCounts[k]=(dayCounts[k]||{calls:0,trans:0}); dayCounts[k].calls=callsDaysMap[k]; });
+    Object.keys(transDaysMap).forEach(k=>{ dayCounts[k]=(dayCounts[k]||{calls:0,trans:0}); dayCounts[k].trans=transDaysMap[k]; });
+    const rows = Object.entries(dayCounts).sort((a,b)=>a[0]<b[0]?1:-1).map(([k,v])=>`<div class="item"><span>${k}</span><span>📞 <b>${num(v.calls)}</b> · 🔁 <b>${num(v.trans)}</b></span></div>`).join('') || '<div class="small">No activity in range</div>';
+    document.getElementById('a_daily').innerHTML = rows;
+  }
+  function agentRebuild(){ agentBuild(document.getElementById('agentSel').value); }
+  agentRebuild(); document.getElementById('agentSel').onchange = agentRebuild;
+
+  /* ===== FOLLOW-UPS (v3.4 logic restored) ===== */
+  function collectColdRows(){
+    const res=[];
+    function pushFrom(sheetName, rows, defaultStaff){
+      (rows||[]).forEach(r=>{
+        const rate = (pick(r,['Rate','Status','Stage','Rating'])||'').toString();
+        if(lc(rate)!=='cold') return;
+        const link = pick(r,['Agentics Link','Agentic Link','Agentics','Link','AgenticsLink','Agentics  Link']);
+        const linkStr = (link==null?'':String(link)).trim();
+        if(!linkStr) return;
+        const dt=toDate(pick(r,['Date','Last follow up date','Follow up date','Last activity','Updated']));
+        if(!isValidDate(dt)) return;
+        const by = pick(r,['Assigned by','Assigned By','Assigned_by','Agent','Counselor']) || defaultStaff || '';
+        let staff = '';
+        ['Anupa','Sophia','Alisha'].forEach(n=>{ if(!staff && (lc(sheetName).includes(lc(n)) || lc(by).includes(lc(n)))) staff=n; });
+        staff = staff || 'Unknown';
+        res.push({date:dt, link:linkStr, status:rate, staff});
+      });
+    }
+    pushFrom('Anupa Daily calls', sheets['Anupa'], 'Anupa');
+    pushFrom('Sophia Daily calls', sheets['Sophia'], 'Sophia');
+    pushFrom('Alisha Daily calls', sheets['Alisha'], 'Alisha');
+    pushFrom('Client Assigned AU', sa, '');
+    pushFrom('Client Assigned NP', sn, '');
+    return res;
+  }
+  function dueFilter(rows){
+    const today=new Date(); const mode = document.getElementById('fu_window').value;
+    return rows.filter(x=>{
+      const days = Math.floor((today - x.date) / 86400000);
+      if(mode==='thisweek') return days>=27 && days<=35;
+      if(mode==='28') return Math.abs(days-28)<=1;
+      if(mode==='35') return Math.abs(days-35)<=1;
+      return false;
+    });
+  }
+  function renderFollowups(){
+    const staffSel = document.getElementById('fu_staff').value;
+    const all = collectColdRows();
+    const filtered = dueFilter(all).filter(x=> staffSel==='All' ? true : x.staff===staffSel);
+    const tb = document.querySelector('#fu_table tbody');
+    tb.innerHTML = filtered.sort((a,b)=>a.date<b.date?-1:1).map((x,i)=>{
+      const d = ymd(x.date);
+      const link = x.link.startsWith('http') ? `<a href="${x.link}" target="_blank">${x.link}</a>` : x.link;
+      return `<tr><td>${i+1}</td><td>${d}</td><td>${link}</td><td>${x.status}</td><td>${x.staff}</td></tr>`;
+    }).join('') || `<tr><td colspan="5" class="small">No items due in this window.</td></tr>`;
+    return filtered;
+  }
+  function buildEmail(rows){
+    const staffSel = document.getElementById('fu_staff').value;
+    const sal = (staffSel==='All')? 'Team' : staffSel;
+    const header = `Dear ${sal},\n\nThis is a gentle reminder to follow up with the clients listed below this week (cold leads last touched ~4–5 weeks ago). Please let me know by the end of the week once these follow-ups are done.\n`;
+    const lines = rows.map((x,i)=> `${i+1}. ${ymd(x.date)}  |  ${x.link}  |  ${x.status}`).join('\n');
+    const footer = `\n\nThanks,\nGlobal Select Group`;
+    return `${header}\nSn.  Last follow up date  |  Agentics link  |  Status\n${lines}${footer}`;
+  }
+  let lastFU = renderFollowups();
+  document.getElementById('fu_refresh').onclick = ()=>{ lastFU = renderFollowups(); };
+  document.getElementById('fu_staff').onchange = ()=>{ lastFU = renderFollowups(); };
+  document.getElementById('fu_window').onchange = ()=>{ lastFU = renderFollowups(); };
+  document.getElementById('fu_copy').onclick = async ()=>{
+    lastFU = renderFollowups();
+    const text = buildEmail(lastFU);
+    document.getElementById('fu_email').value = text;
+    try{ await navigator.clipboard.writeText(text); }catch(e){}
+  };
+}
+document.getElementById('loadBtn').addEventListener('click', async ()=>{ const f=document.getElementById('file').files[0]; if(!f){ alert('Upload the Excel'); return; } _wb = await readWB(f); build(); });
+</script>
+</body>
+</html>
